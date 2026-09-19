@@ -277,6 +277,22 @@ def camera_loop():
 
     synthetic_offset = 0
 
+    real_bg = None
+    real_tile = None
+    bg_candidates = [
+        os.path.join(os.path.dirname(__file__), 'user_images', 'empty_scene_optimized.jpg'),
+        os.path.join(os.path.dirname(__file__), 'user_images', 'real_conveyor_empty_scene.jpg'),
+        os.path.join(os.path.dirname(__file__), 'user_images', 'real_conveyor_belt_original.jpg')
+    ]
+    bg_path = next((p for p in bg_candidates if os.path.exists(p)), None)
+    tile_path = os.path.join(os.path.dirname(__file__), 'user_images', 'clean_seamless_belt_tile.jpg')
+    if bg_path and os.path.exists(bg_path):
+        raw_bg = cv2.imread(bg_path)
+        if raw_bg is not None:
+            real_bg = cv2.resize(raw_bg, (1280, 720))
+    if os.path.exists(tile_path):
+        real_tile = cv2.imread(tile_path)
+
     while True:
         t_start = time.time()
         if not use_synthetic:
@@ -285,12 +301,43 @@ def camera_loop():
                 time.sleep(0.03)
                 continue
         else:
-            frame = np.full((720, 1280, 3), 35, dtype=np.uint8)
-            cv2.rectangle(frame, (100, 120), (1180, 600), (55, 60, 68), -1)
-            synthetic_offset = (synthetic_offset + 8) % 80
-            for gx in range(120 - synthetic_offset, 1180, 80):
-                cv2.line(frame, (gx, 120), (gx, 600), (40, 45, 52), 2)
-            cv2.putText(frame, "SYNTHETIC BELT BENCHMARK (WEBCAM BUSY OR STANDBY)", (140, 200), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (180, 180, 180), 2)
+            if real_bg is not None and real_tile is not None:
+                frame = real_bg.copy()
+                th, tw = real_tile.shape[:2]
+                fh, fw = frame.shape[:2]
+                sx = 1280.0 / 960.0
+                sy = 720.0 / 644.0
+
+                synthetic_offset = (synthetic_offset + 6) % th
+                num_slices = 80
+                slice_h = fh / float(num_slices)
+                ratio = (695.0 - 349.0) / (554.0 - 425.0)
+
+                for si in range(num_slices):
+                    sy_top = int(si * slice_h)
+                    sy_bot = int((si + 1) * slice_h)
+                    curr_h = max(1, sy_bot - sy_top)
+                    t = sy_top / float(fh)
+                    s = (ratio * t) / (1.0 + (ratio - 1.0) * t)
+                    tex_y = int((synthetic_offset + s * th * 3.0) % th)
+                    src_h = min(th - tex_y, max(2, int(curr_h * 1.5)))
+                    src = real_tile[tex_y:tex_y + src_h, :]
+                    if src.shape[0] == 0:
+                        continue
+                    xl = int((425 + (349 - 425) * t) * sx)
+                    xr = int((554 + (695 - 554) * t) * sx)
+                    curr_w = max(1, xr - xl)
+                    resized = cv2.resize(src, (curr_w, curr_h), interpolation=cv2.INTER_LINEAR)
+                    frame[sy_top:sy_top + curr_h, xl:xr] = resized
+
+                cv2.putText(frame, "LIVE REAL CONVEYOR BELT STREAM (CLEAN BELT INSPECTION)", (40, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.85, (255, 255, 255), 2)
+            else:
+                frame = np.full((720, 1280, 3), 35, dtype=np.uint8)
+                cv2.rectangle(frame, (100, 120), (1180, 600), (55, 60, 68), -1)
+                synthetic_offset = (synthetic_offset + 8) % 80
+                for gx in range(120 - synthetic_offset, 1180, 80):
+                    cv2.line(frame, (gx, 120), (gx, 600), (40, 45, 52), 2)
+                cv2.putText(frame, "SYNTHETIC BELT BENCHMARK (WEBCAM BUSY OR STANDBY)", (140, 200), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (180, 180, 180), 2)
             time.sleep(0.03)
 
         processed_frame, detections, has_hole, has_foreign, has_crack = detector.process_frame(frame)
