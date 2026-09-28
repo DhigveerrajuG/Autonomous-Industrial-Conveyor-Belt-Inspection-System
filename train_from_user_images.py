@@ -86,11 +86,13 @@ def build_dataset_from_user_files():
     
     hole_files = []
     foreign_files = []
+    crack_files = []
     clean_files = []
     
     for ext in extensions:
         hole_files.extend(glob.glob(os.path.join(USER_IMAGES_DIR, "holes", ext)))
         foreign_files.extend(glob.glob(os.path.join(USER_IMAGES_DIR, "foreign_objects", ext)))
+        crack_files.extend(glob.glob(os.path.join(USER_IMAGES_DIR, "cracks", ext)))
         clean_files.extend(glob.glob(os.path.join(USER_IMAGES_DIR, "clean", ext)))
         for f in glob.glob(os.path.join(USER_IMAGES_DIR, ext)):
             fname = os.path.basename(f).lower()
@@ -98,12 +100,14 @@ def build_dataset_from_user_files():
                 hole_files.append(f)
             elif "foreign" in fname or "object" in fname:
                 foreign_files.append(f)
-            else:
-                hole_files.append(f)
+            elif "crack" in fname or "tear" in fname or "scratch" in fname:
+                crack_files.append(f)
+            elif "clean" in fname:
+                clean_files.append(f)
                 
-    print(f"Found: {len(hole_files)} Hole images, {len(foreign_files)} Foreign Object images, {len(clean_files)} Clean Belt images.")
+    print(f"Found: {len(hole_files)} Hole images, {len(foreign_files)} Foreign Object images, {len(crack_files)} Crack/Tear images, {len(clean_files)} Clean Belt images.")
     
-    if len(hole_files) == 0 and len(foreign_files) == 0:
+    if len(hole_files) == 0 and len(foreign_files) == 0 and len(crack_files) == 0:
         print("[Notice] No images found in 'user_images/' yet.")
         print(f"Please place your photos into: {USER_IMAGES_DIR}")
         return None
@@ -144,6 +148,22 @@ def build_dataset_from_user_files():
         else:
             box = auto_detect_defect_bbox(img, "foreign_object")
             boxes = [(1, box[0], box[1], box[2], box[3])]
+            
+        augs = augment_sample(img, boxes)
+        all_samples.extend(augs)
+
+    for f in crack_files:
+        img = cv2.imread(f)
+        if img is None:
+            continue
+        txt_path = os.path.splitext(f)[0] + ".txt"
+        if os.path.exists(txt_path):
+            with open(txt_path) as tf:
+                lines = [l.strip().split() for l in tf if l.strip()]
+                boxes = [(int(l[0]), float(l[1]), float(l[2]), float(l[3]), float(l[4])) for l in lines]
+        else:
+            box = auto_detect_defect_bbox(img, "crack")
+            boxes = [(2, box[0], box[1], box[2], box[3])]
             
         augs = augment_sample(img, boxes)
         all_samples.extend(augs)
@@ -201,11 +221,12 @@ def train_user_model(yaml_path):
     
     model.train(
         data=yaml_path,
-        epochs=35,
+        epochs=25,
         imgsz=640,
-        batch=16,
+        batch=8,
         workers=0,
         mosaic=1.0,
+        device="cpu",
         verbose=True
     )
     
