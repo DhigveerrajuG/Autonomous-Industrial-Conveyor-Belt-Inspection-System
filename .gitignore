@@ -30,6 +30,8 @@ ENV/
 runs/
 *.log
 **/annotated_*
+snapshots/
+defect_history.jsonl
 
 # OS generated files
 .DS_Store
