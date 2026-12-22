@@ -1,0 +1,16 @@
+{
+  "name": "Conveyor Sentinel AI",
+  "short_name": "Sentinel AI",
+  "description": "Autonomous Full-Surface Conveyor Belt Health, Defect Inspection & Tension Monitoring",
+  "start_url": "./conveyor-sentinel-dashboard.html",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230f172a'/><polygon points='34 8 14 36 32 36 30 56 50 28 32 28 34 8' fill='%2338bdf8'/></svg>",
+      "sizes": "64x64",
+      "type": "image/svg+xml"
+    }
+  ]
+}

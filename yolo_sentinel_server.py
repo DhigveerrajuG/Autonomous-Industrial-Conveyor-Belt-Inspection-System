@@ -5,9 +5,14 @@ AI Pair Programmer: Antigravity (Google DeepMind)
 """
 
 import os
+import io
+import csv
 import time
 import json
+import base64
 import threading
+from collections import deque
+from datetime import datetime
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 import cv2
@@ -28,8 +33,16 @@ MIN_DEFECT_SIZE_MM = 5
 MAX_DEFECT_SIZE_MM = 500
 PORT = 8000
 
+HISTORY_FILE = os.path.join(BASE_DIR, "defect_history.jsonl")
+SNAPSHOT_DIR = os.path.join(BASE_DIR, "snapshots")
+os.makedirs(SNAPSHOT_DIR, exist_ok=True)
+
 lock = threading.Lock()
 latest_frame_jpeg = None
+requested_cam_source = None
+defect_history = deque(maxlen=250)
+_last_log_sig = ""
+_last_log_time = 0.0
 latest_telemetry = {
     "status": "initializing",
     "fps": 0,
@@ -38,15 +51,22 @@ latest_telemetry = {
     "belt_health": 98,
     "has_damage": False,
     "model_loaded": False,
+    "model_name": os.path.basename(MODEL_PATH),
     "conf_threshold": CONF_THRESHOLD,
+    "min_size_mm": MIN_DEFECT_SIZE_MM,
     "timestamp": time.time()
 }
 
 class ConveyorDetector:
-    def __init__(self, model_path=MODEL_PATH, conf=CONF_THRESHOLD):
+    def __init__(self, model_path=MODEL_PATH, conf=CONF_THRESHOLD, min_size_mm=MIN_DEFECT_SIZE_MM):
         self.conf = conf
+        self.min_size_mm = min_size_mm
+        self.belt_width_mm = 1200
+        self.roi_left = 0.08
+        self.roi_right = 0.92
         self.model = None
         self.model_loaded = False
+        self.model_name = os.path.basename(model_path)
         if HAS_YOLO and os.path.exists(model_path):
             try:
                 print(f"[AI Engine] Loading YOLO weights from: {model_path}")
@@ -60,9 +80,11 @@ class ConveyorDetector:
 
     def detect_optical_holes_and_objects(self, frame):
         h, w = frame.shape[:2]
-        margin_x = int(w * 0.08)
+        x_start = max(0, int(w * self.roi_left))
+        x_end = min(w, int(w * self.roi_right))
         margin_y = int(h * 0.08)
-        roi = frame[margin_y:h - margin_y, margin_x:w - margin_x]
+        roi = frame[margin_y:h - margin_y, x_start:x_end]
+        roi_w = max(1, x_end - x_start)
         if roi.size == 0:
             return [], []
 
@@ -91,14 +113,14 @@ class ConveyorDetector:
                 hull_area = cv2.contourArea(hull)
                 solidity = float(area) / hull_area if hull_area > 0 else 0
 
-                fx1 = bx + margin_x
+                fx1 = bx + x_start
                 fy1 = by + margin_y
                 fx2 = fx1 + bw
                 fy2 = fy1 + bh
 
-                diameter_est = round((max(bw, bh) / float(w)) * 1200)
+                diameter_est = round((max(bw, bh) / float(roi_w)) * self.belt_width_mm)
 
-                if diameter_est < MIN_DEFECT_SIZE_MM or diameter_est > MAX_DEFECT_SIZE_MM:
+                if diameter_est < self.min_size_mm or diameter_est > MAX_DEFECT_SIZE_MM:
                     continue
 
                 mask = np.zeros(roi.shape[:2], dtype=np.uint8)
@@ -148,6 +170,9 @@ class ConveyorDetector:
 
                         bw = b[2] - b[0]
                         bh = b[3] - b[1]
+                        cx_norm = ((b[0] + b[2]) * 0.5) / float(w)
+                        if cx_norm < self.roi_left or cx_norm > self.roi_right:
+                            continue
 
                         if "hole" in raw_name or "puncture" in raw_name:
                             det_type = "hole"
@@ -166,8 +191,9 @@ class ConveyorDetector:
                             cls_display = "SURFACE DAMAGE"
                             has_foreign = True
 
-                        size_est_mm = round((max(bw, bh) / float(w)) * 1200)
-                        if size_est_mm < MIN_DEFECT_SIZE_MM:
+                        roi_span = max(0.2, self.roi_right - self.roi_left)
+                        size_est_mm = round((max(bw, bh) / (float(w) * roi_span)) * self.belt_width_mm)
+                        if size_est_mm < self.min_size_mm:
                             continue
 
                         detections.append({
@@ -254,22 +280,84 @@ class ConveyorDetector:
 
 global_detector = ConveyorDetector()
 
+def record_defects(detections, model_loaded, frame_bgr=None):
+    global _last_log_sig, _last_log_time
+    if not detections:
+        _last_log_sig = ""
+        return
+    now = time.time()
+    sig = "|".join(f"{d.get('type')}:{d.get('location')}" for d in detections)
+    if sig == _last_log_sig and (now - _last_log_time) < 2.0:
+        return
+    _last_log_sig = sig
+    _last_log_time = now
+    iso_ts = datetime.now().isoformat(timespec="seconds")
+    thumb_url = ""
+    if frame_bgr is not None:
+        try:
+            thumb = cv2.resize(frame_bgr, (240, 135))
+            fname = f"defect_{int(now * 1000)}.jpg"
+            cv2.imwrite(os.path.join(SNAPSHOT_DIR, fname), thumb, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
+            thumb_url = f"/snapshots/{fname}"
+        except Exception:
+            thumb_url = ""
+    for d in detections:
+        entry = {
+            "timestamp": iso_ts,
+            "type": d.get("type", "damage"),
+            "class": d.get("class", "DEFECT"),
+            "size_mm": d.get("size_mm", 0),
+            "location": d.get("location", "Belt Surface"),
+            "confidence": d.get("confidence", 0),
+            "engine": "YOLO" if model_loaded else "Optical CV",
+            "thumb_url": thumb_url
+        }
+        defect_history.appendleft(entry)
+        try:
+            with open(HISTORY_FILE, "a", encoding="utf-8") as hf:
+                hf.write(json.dumps(entry) + "\n")
+        except OSError:
+            pass
+
+def load_persisted_history():
+    if not os.path.exists(HISTORY_FILE):
+        return
+    try:
+        with open(HISTORY_FILE, "r", encoding="utf-8") as hf:
+            lines = hf.readlines()[-250:]
+        for line in lines:
+            line = line.strip()
+            if line:
+                defect_history.appendleft(json.loads(line))
+    except Exception:
+        pass
+
+load_persisted_history()
+
 def camera_loop():
     global latest_frame_jpeg, latest_telemetry, global_detector
     detector = global_detector
 
-    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
-    if not cap.isOpened():
-        cap = cv2.VideoCapture(0)
+    cam_env = os.environ.get("CONVEYOR_CAM_SOURCE", "0").strip()
+    is_file_source = os.path.isfile(cam_env)
+    if cam_env.isdigit():
+        cam_src = int(cam_env)
+        cap = cv2.VideoCapture(cam_src, cv2.CAP_DSHOW)
+        if not cap.isOpened():
+            cap = cv2.VideoCapture(cam_src)
+    else:
+        cam_src = cam_env
+        cap = cv2.VideoCapture(cam_src)
 
     if not cap.isOpened():
-        print("[Camera] Warning: Could not open webcam 0. Creating synthetic conveyor feed...")
+        print(f"[Camera] Warning: Could not open source '{cam_env}'. Creating synthetic conveyor feed...")
         use_synthetic = True
     else:
         use_synthetic = False
-        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-        print("[Camera] Webcam initialized successfully!")
+        if isinstance(cam_src, int):
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+        print(f"[Camera] Video source '{cam_env}' initialized successfully!")
 
     fps_counter = 0
     fps_timer = time.time()
@@ -297,6 +385,9 @@ def camera_loop():
         t_start = time.time()
         if not use_synthetic:
             ret, frame = cap.read()
+            if (not ret or frame is None) and is_file_source:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                ret, frame = cap.read()
             if not ret or frame is None:
                 time.sleep(0.03)
                 continue
@@ -368,9 +459,12 @@ def camera_loop():
                 "has_foreign_object": has_foreign,
                 "has_crack": has_crack,
                 "model_loaded": detector.model_loaded,
+                "model_name": detector.model_name if detector.model_loaded else "Optical CV Fallback",
                 "conf_threshold": detector.conf,
+                "min_size_mm": detector.min_size_mm,
                 "timestamp": time.time()
             }
+            record_defects(detections, detector.model_loaded, processed_frame)
 
         elapsed = time.time() - t_start
         if elapsed < 0.033:
@@ -379,7 +473,7 @@ def camera_loop():
 class SentinelHTTPHandler(BaseHTTPRequestHandler):
     def end_headers(self):
         self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'GET, OPTIONS')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
         self.send_header('Access-Control-Allow-Headers', 'Content-Type')
         super().end_headers()
 
@@ -387,11 +481,68 @@ class SentinelHTTPHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.end_headers()
 
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        if parsed.path != '/analyze':
+            self.send_response(404)
+            self.end_headers()
+            return
+        try:
+            length = int(self.headers.get('Content-Length', 0))
+            if length <= 0 or length > 15 * 1024 * 1024:
+                self.send_response(400)
+                self.end_headers()
+                return
+            body = json.loads(self.rfile.read(length).decode('utf-8'))
+            img_b64 = body.get('image', '')
+            if ',' in img_b64:
+                img_b64 = img_b64.split(',', 1)[1]
+            raw = base64.b64decode(img_b64)
+            arr = np.frombuffer(raw, dtype=np.uint8)
+            frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+            if frame is None:
+                self.send_response(400)
+                self.end_headers()
+                return
+
+            with lock:
+                if 'belt_width_mm' in body:
+                    global_detector.belt_width_mm = max(200, min(5000, int(body['belt_width_mm'])))
+                if 'roi_left' in body and 'roi_right' in body:
+                    global_detector.roi_left = max(0.0, min(0.45, float(body['roi_left'])))
+                    global_detector.roi_right = max(0.55, min(1.0, float(body['roi_right'])))
+                processed, detections, has_hole, has_foreign, has_crack = global_detector.process_frame(frame)
+                record_defects(detections, global_detector.model_loaded, processed)
+                model_loaded = global_detector.model_loaded
+                model_name = global_detector.model_name if model_loaded else "Optical CV Fallback"
+
+            _, enc = cv2.imencode('.jpg', processed, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+            out_b64 = 'data:image/jpeg;base64,' + base64.b64encode(enc.tobytes()).decode('ascii')
+            resp = json.dumps({
+                "annotated_image": out_b64,
+                "detections": detections,
+                "has_damage": len(detections) > 0,
+                "has_hole": has_hole,
+                "has_foreign_object": has_foreign,
+                "has_crack": has_crack,
+                "model_loaded": model_loaded,
+                "model_name": model_name
+            }).encode('utf-8')
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(resp)
+        except Exception as e:
+            self.send_response(500)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps({"error": str(e)}).encode('utf-8'))
+
     def do_GET(self):
         parsed = urlparse(self.path)
         clean_path = parsed.path
 
-        if clean_path in ('/', '/index.html'):
+        if clean_path in ('/', '/index.html', '/conveyor-sentinel-dashboard.html'):
             dash_path = os.path.join(os.path.dirname(__file__), 'conveyor-sentinel-dashboard.html')
             if os.path.exists(dash_path):
                 self.send_response(200)
@@ -407,6 +558,21 @@ class SentinelHTTPHandler(BaseHTTPRequestHandler):
                 self.wfile.write(b"Conveyor Sentinel AI Server Running.")
                 return
 
+        elif clean_path in ('/manifest.json', '/sw.js'):
+            fname = clean_path.lstrip('/')
+            fpath = os.path.join(os.path.dirname(__file__), fname)
+            if os.path.exists(fpath):
+                self.send_response(200)
+                ctype = 'application/manifest+json; charset=utf-8' if fname.endswith('.json') else 'application/javascript; charset=utf-8'
+                self.send_header('Content-Type', ctype)
+                self.end_headers()
+                with open(fpath, 'rb') as f:
+                    self.wfile.write(f.read())
+                return
+            self.send_response(404)
+            self.end_headers()
+            return
+
         elif clean_path == '/telemetry':
             qs = parse_qs(parsed.query)
             if 'conf' in qs:
@@ -416,6 +582,33 @@ class SentinelHTTPHandler(BaseHTTPRequestHandler):
                         global_detector.conf = new_conf
                 except (ValueError, TypeError):
                     pass
+            if 'min_mm' in qs:
+                try:
+                    new_min = int(qs['min_mm'][0])
+                    if 5 <= new_min <= 500:
+                        global_detector.min_size_mm = new_min
+                except (ValueError, TypeError):
+                    pass
+            if 'belt_width_mm' in qs:
+                try:
+                    bw = int(qs['belt_width_mm'][0])
+                    if 200 <= bw <= 5000:
+                        global_detector.belt_width_mm = bw
+                except (ValueError, TypeError):
+                    pass
+            if 'roi' in qs:
+                try:
+                    parts = qs['roi'][0].split(',')
+                    if len(parts) == 2:
+                        rl, rr = float(parts[0]), float(parts[1])
+                        if 0.0 <= rl < rr <= 1.0:
+                            global_detector.roi_left = rl
+                            global_detector.roi_right = rr
+                except (ValueError, TypeError):
+                    pass
+            if 'cam' in qs:
+                global requested_cam_source
+                requested_cam_source = qs['cam'][0].strip()
 
             with lock:
                 payload = json.dumps(latest_telemetry).encode('utf-8')
@@ -424,6 +617,58 @@ class SentinelHTTPHandler(BaseHTTPRequestHandler):
             self.send_header('Cache-Control', 'no-cache')
             self.end_headers()
             self.wfile.write(payload)
+            return
+
+        elif clean_path == '/events':
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.send_header('Cache-Control', 'no-cache')
+            self.send_header('Connection', 'keep-alive')
+            self.end_headers()
+            while True:
+                with lock:
+                    payload = json.dumps(latest_telemetry)
+                try:
+                    self.wfile.write(f"data: {payload}\n\n".encode('utf-8'))
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                    break
+                time.sleep(0.18)
+            return
+
+        elif clean_path == '/history':
+            with lock:
+                items = list(defect_history)
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Cache-Control', 'no-cache')
+            self.end_headers()
+            self.wfile.write(json.dumps({"items": items}).encode('utf-8'))
+            return
+
+        elif clean_path == '/export.csv':
+            with lock:
+                items = list(defect_history)
+            buf = io.StringIO()
+            writer = csv.writer(buf)
+            writer.writerow(["Timestamp", "Type", "Class", "Size (mm)", "Location", "Confidence", "Engine", "Snapshot"])
+            for row in items:
+                writer.writerow([
+                    row.get("timestamp", ""),
+                    row.get("type", ""),
+                    row.get("class", ""),
+                    row.get("size_mm", ""),
+                    row.get("location", ""),
+                    row.get("confidence", ""),
+                    row.get("engine", ""),
+                    row.get("thumb_url", "")
+                ])
+            csv_bytes = buf.getvalue().encode('utf-8')
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/csv; charset=utf-8')
+            self.send_header('Content-Disposition', 'attachment; filename="conveyor-sentinel-shift-report.csv"')
+            self.end_headers()
+            self.wfile.write(csv_bytes)
             return
 
         elif clean_path == '/stream':
@@ -442,6 +687,46 @@ class SentinelHTTPHandler(BaseHTTPRequestHandler):
                     except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                         break
                 time.sleep(0.04)
+            return
+
+        elif clean_path.startswith('/snapshots/'):
+            snap_root = os.path.realpath(SNAPSHOT_DIR)
+            rel_snap = clean_path[len('/snapshots/'):].lstrip('/')
+            target_snap = os.path.realpath(os.path.join(snap_root, rel_snap))
+            if target_snap.startswith(snap_root + os.sep) and os.path.isfile(target_snap):
+                self.send_response(200)
+                self.send_header('Content-Type', 'image/jpeg')
+                self.end_headers()
+                with open(target_snap, 'rb') as f:
+                    self.wfile.write(f.read())
+                return
+            self.send_response(404)
+            self.end_headers()
+            return
+
+        elif clean_path.startswith('/assets/'):
+            assets_root = os.path.realpath(os.path.join(os.path.dirname(__file__), 'assets'))
+            rel_path = clean_path[len('/assets/'):].lstrip('/')
+            target_path = os.path.realpath(os.path.join(assets_root, rel_path))
+            if target_path.startswith(assets_root + os.sep) and os.path.isfile(target_path):
+                ext = os.path.splitext(target_path)[1].lower()
+                mime_map = {
+                    '.css': 'text/css; charset=utf-8',
+                    '.js': 'application/javascript; charset=utf-8',
+                    '.svg': 'image/svg+xml',
+                    '.png': 'image/png',
+                    '.jpg': 'image/jpeg',
+                    '.jpeg': 'image/jpeg',
+                    '.json': 'application/json; charset=utf-8',
+                }
+                self.send_response(200)
+                self.send_header('Content-Type', mime_map.get(ext, 'application/octet-stream'))
+                self.end_headers()
+                with open(target_path, 'rb') as f:
+                    self.wfile.write(f.read())
+                return
+            self.send_response(404)
+            self.end_headers()
             return
 
         else:
