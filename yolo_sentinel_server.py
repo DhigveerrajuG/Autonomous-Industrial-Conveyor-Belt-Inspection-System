@@ -384,22 +384,28 @@ def camera_loop():
     while True:
         t_start = time.time()
         global requested_cam_source
-        if requested_cam_source is not None and requested_cam_source != str(cam_env):
-            cam_env = requested_cam_source
+        if requested_cam_source is not None:
+            new_src_str = requested_cam_source
             requested_cam_source = None
-            is_file_source = os.path.isfile(cam_env)
-            if cap is not None:
-                cap.release()
-            if cam_env.isdigit():
-                cam_src = int(cam_env)
+            try:
+                if cap is not None:
+                    cap.release()
+            except Exception:
+                pass
+            is_file_source = os.path.isfile(new_src_str)
+            if new_src_str.isdigit():
+                cam_src = int(new_src_str)
                 cap = cv2.VideoCapture(cam_src, cv2.CAP_DSHOW)
                 if not cap.isOpened():
                     cap = cv2.VideoCapture(cam_src)
             else:
-                cam_src = cam_env
+                cam_src = new_src_str
                 cap = cv2.VideoCapture(cam_src)
             use_synthetic = not cap.isOpened()
-            print(f"[Camera] Switched source to '{cam_env}' (synthetic={use_synthetic})")
+            if not use_synthetic and isinstance(cam_src, int):
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+            print(f"[Camera] Switched video source to '{new_src_str}' (synthetic={use_synthetic})")
 
         if not use_synthetic:
             ret, frame = cap.read()
