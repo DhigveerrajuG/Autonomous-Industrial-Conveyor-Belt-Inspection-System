@@ -577,8 +577,6 @@
             $('cameraToggleBtn').classList.add('primary');
         }
 
-        let offset = 0;
-
         function startSimulation() {
             stopAllFeeds();
             setModelStatus('DEMO · Synthetic', 'warn');
@@ -608,7 +606,6 @@
                     const w = canvas.width, h = canvas.height;
 
                     beltMeter = (beltMeter + beltSpeed * dt) % LOOP_LENGTH;
-                    offset += beltSpeed * 35 * dt;
 
                     if (streamViewMode === 'gantry') {
                         // -------------------------------------------------------------

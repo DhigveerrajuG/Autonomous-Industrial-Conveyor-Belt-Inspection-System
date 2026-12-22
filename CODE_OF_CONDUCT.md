@@ -1,4 +1,6 @@
-# Contributor Covenant Code of Conduct
+# Conveyor Sentinel AI — Contributor Covenant Code of Conduct
+
+> Applies to the **Autonomous Industrial Conveyor Belt Inspection System** repository and community spaces.
 
 ## Our Pledge
 
