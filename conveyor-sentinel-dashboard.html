@@ -39,21 +39,24 @@
 
             <div class="header-actions">
                 <div class="feed-toggle" role="tablist" aria-label="Inspection Feed Source">
-                    <button type="button" class="feed-tab active" id="tabSim" role="tab" aria-selected="true">
+                    <span class="feed-group-tag demo">DEMO</span>
+                    <button type="button" class="feed-tab active" id="tabSim" role="tab" aria-selected="true" title="Synthetic simulated conveyor belt for testing & demonstrations">
                         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-                        <span>Conveyor Stream</span>
+                        <span>Demo Simulation</span>
                     </button>
-                    <button type="button" class="feed-tab" id="tabWebcam" role="tab" aria-selected="false">
+                    <span class="feed-group-divider" aria-hidden="true"></span>
+                    <span class="feed-group-tag live">REAL CAMERA</span>
+                    <button type="button" class="feed-tab" id="tabWebcam" role="tab" aria-selected="false" title="Real live camera connected to your browser">
                         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
-                        <span>My Webcam</span>
+                        <span>Live Webcam</span>
                     </button>
-                    <button type="button" class="feed-tab" id="tabYolo" role="tab" aria-selected="false">
+                    <button type="button" class="feed-tab" id="tabYolo" role="tab" aria-selected="false" title="Real camera/RTSP stream powered by Python YOLOv8 server">
                         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><line x1="9" y1="1" x2="9" y2="4"></line><line x1="15" y1="1" x2="15" y2="4"></line><line x1="9" y1="20" x2="9" y2="23"></line><line x1="15" y1="20" x2="15" y2="23"></line><line x1="20" y1="9" x2="23" y2="9"></line><line x1="20" y1="14" x2="23" y2="14"></line><line x1="1" y1="9" x2="4" y2="9"></line><line x1="1" y1="14" x2="4" y2="14"></line></svg>
-                        <span>Live YOLO AI Model</span>
+                        <span>Live YOLO Camera</span>
                     </button>
-                    <button type="button" class="feed-tab" id="tabUpload" role="tab" aria-selected="false">
+                    <button type="button" class="feed-tab" id="tabUpload" role="tab" aria-selected="false" title="Inspect a real conveyor photo or recorded video file">
                         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-                        <span>Test Media</span>
+                        <span>Upload Media</span>
                     </button>
                 </div>
 
@@ -85,7 +88,7 @@
                         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                         <span>Full-Surface Optical &amp; Tension Scanner</span>
                         <span class="mono-badge tabular" id="fpsBadge">60 FPS</span>
-                        <span class="mono-badge" id="modelStatusBadge">Sim Mode</span>
+                        <span class="mono-badge warn" id="modelStatusBadge">DEMO · Synthetic</span>
                     </div>
 
                     <div class="camera-bar">
@@ -94,7 +97,7 @@
                         </select>
                         <input type="file" id="photoUploadInput" accept="image/*,video/*" hidden>
                         <button type="button" class="btn" id="btnChooseMedia" style="display:none;" title="Choose an image or video file to inspect">Choose File</button>
-                        <button type="button" class="btn" id="streamViewBtn" title="Toggle between Real Industrial Gantry and Close-Up Macro Belt View">Real Gantry View</button>
+                        <button type="button" class="btn" id="streamViewBtn" title="Toggle between Demo Gantry and Demo Close-Up Belt View">Demo: Gantry View</button>
                         <button type="button" class="btn" id="cameraToggleBtn" title="Pause or Resume Feed (Shortcut: Space)">Pause Belt</button>
                         <button type="button" class="btn primary" id="snapshotBtn" title="Save Diagnostic Photo (Shortcut: S)">
                             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
@@ -169,6 +172,7 @@
                     <video id="uploadedVideo" class="feed-canvas yolo-stream-img" controls loop muted playsinline style="display:none;"></video>
                     <canvas id="simCanvas" class="feed-canvas"></canvas>
                     <canvas id="aiCanvas" class="ai-hud-canvas"></canvas>
+                    <div class="demo-watermark" id="demoBanner">DEMO SIMULATION · NOT A LIVE CAMERA</div>
 
                     <div class="camera-empty hidden" id="cameraEmpty">
                         <h3>Webcam Off</h3>
@@ -201,7 +205,7 @@
 
                     <!-- Simulation Scenarios Drawer (Only shown in Conveyor Stream mode) -->
                     <div class="sim-drawer-header" id="simDrawerHeader">
-                        <span class="muted-meta">Simulation &amp; Fault Injection Scenarios</span>
+                        <span class="muted-meta">Demo Fault Scenarios (Simulated Data Only)</span>
                         <button type="button" class="btn btn-sm" id="toggleSimDrawerBtn" aria-expanded="false" aria-controls="simScenariosRow">Show Scenarios</button>
                     </div>
 

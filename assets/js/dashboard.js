@@ -572,6 +572,7 @@
                 simAnimId = null;
             }
             $('simCanvas').style.display = 'none';
+            if ($('demoBanner')) $('demoBanner').classList.add('hidden');
             $('cameraToggleBtn').textContent = 'Start Feed';
             $('cameraToggleBtn').classList.add('primary');
         }
@@ -580,7 +581,8 @@
 
         function startSimulation() {
             stopAllFeeds();
-            setModelStatus('Sim Mode', '');
+            setModelStatus('DEMO · Synthetic', 'warn');
+            if ($('demoBanner')) $('demoBanner').classList.remove('hidden');
             $('cameraEmpty').classList.add('hidden');
             $('simCanvas').style.display = 'block';
             $('patrolBar').style.display = 'flex';
@@ -1948,8 +1950,8 @@
         if ($('streamViewBtn')) {
             $('streamViewBtn').onclick = () => {
                 streamViewMode = (streamViewMode === 'gantry') ? 'closeup' : 'gantry';
-                $('streamViewBtn').textContent = (streamViewMode === 'gantry') ? 'Real Gantry View' : 'Real Close-Up View';
-                toast(`Switched to ${streamViewMode === 'gantry' ? 'Real Industrial Gantry' : 'Real Surface Close-Up'} Stream.`);
+                $('streamViewBtn').textContent = (streamViewMode === 'gantry') ? 'Demo: Gantry View' : 'Demo: Close-Up View';
+                toast(`Switched to Demo ${streamViewMode === 'gantry' ? 'Industrial Gantry' : 'Surface Close-Up'} Simulation.`);
             };
         }
 
@@ -1995,7 +1997,7 @@
             if ($('streamViewBtn')) $('streamViewBtn').style.display = 'inline-flex';
             $('simCanvas').style.display = 'block';
             startSimulation();
-            toast('Switched to Real Conveyor Stream.');
+            toast('Switched to Demo Simulation (synthetic belt & sensors).');
         };
 
         $('tabWebcam').onclick = () => {

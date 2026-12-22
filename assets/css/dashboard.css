@@ -232,12 +232,64 @@ input:focus-visible {
 
 .feed-toggle {
     display: inline-flex;
+    align-items: center;
     background: var(--card-alt);
-    padding: 4px;
+    padding: 4px 6px;
     border-radius: 12px;
     border: 1px solid var(--border);
     max-width: 100%;
     overflow-x: auto;
+    gap: 2px;
+}
+
+.feed-group-tag {
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    padding: 3px 7px;
+    border-radius: 6px;
+    white-space: nowrap;
+    margin: 0 3px;
+}
+
+.feed-group-tag.demo {
+    background: var(--amber-soft);
+    color: var(--amber-text);
+    border: 1px solid var(--amber-border);
+}
+
+.feed-group-tag.live {
+    background: var(--green-soft);
+    color: var(--green-text);
+    border: 1px solid var(--green-border);
+}
+
+.feed-group-divider {
+    width: 1px;
+    height: 22px;
+    background: var(--border);
+    margin: 0 4px;
+    flex-shrink: 0;
+}
+
+.demo-watermark {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    z-index: 3;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: rgba(245, 158, 11, 0.9);
+    color: #0f172a;
+    pointer-events: none;
+}
+
+.demo-watermark.hidden {
+    display: none;
 }
 
 .feed-tab {
