@@ -215,17 +215,16 @@ names:
     return yaml_path
 
 def train_user_model(yaml_path):
-    print("\n[AI Trainer] Starting YOLOv8 transfer learning with your images...")
-    from ultralytics import YOLO
-    model = YOLO("yolov8n.pt")
+    print("\n[AI Trainer] Starting RT-DETR transfer learning with your images...")
+    from ultralytics import RTDETR
+    model = RTDETR("rtdetr-l.pt")
     
     model.train(
         data=yaml_path,
         epochs=25,
         imgsz=640,
-        batch=8,
+        batch=4,
         workers=0,
-        mosaic=1.0,
         device="cpu",
         verbose=True
     )
@@ -233,14 +232,14 @@ def train_user_model(yaml_path):
     best_weight_source = os.path.join(model.trainer.save_dir, "weights", "best.pt")
     if os.path.exists(best_weight_source):
         os.makedirs(OUTPUT_WEIGHTS_DIR, exist_ok=True)
-        target_best = os.path.join(OUTPUT_WEIGHTS_DIR, "best.pt")
+        target_best = os.path.join(OUTPUT_WEIGHTS_DIR, "rtdetr_best.pt")
         if os.path.exists(target_best):
-            backup_dest = os.path.join(OUTPUT_WEIGHTS_DIR, "best_backup_old.pt")
+            backup_dest = os.path.join(OUTPUT_WEIGHTS_DIR, "rtdetr_best_backup.pt")
             shutil.copy2(target_best, backup_dest)
             print(f"[AI Trainer] Backed up old weights to: {backup_dest}")
             
         shutil.copy2(best_weight_source, target_best)
-        print(f"[AI Trainer] SUCCESS! New trained weights exported to: {target_best}")
+        print(f"[AI Trainer] SUCCESS! New trained RT-DETR weights exported to: {target_best}")
 
 if __name__ == "__main__":
     y_path = build_dataset_from_user_files()

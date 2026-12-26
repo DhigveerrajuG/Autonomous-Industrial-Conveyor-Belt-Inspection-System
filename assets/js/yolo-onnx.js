@@ -1,5 +1,5 @@
 /*
- * Conveyor Sentinel AI - In-Browser YOLOv8 ONNX Inference Runner (onnxruntime-web)
+ * Conveyor Sentinel AI - In-Browser RT-DETR (and legacy YOLO) ONNX Inference Runner
  * Loads assets/models/best.onnx when available; falls back to Optical Grid CV otherwise.
  */
 (function (global) {
@@ -76,11 +76,61 @@
         const outputs = await session.run({ [inputName]: tensor });
         const out = outputs[session.outputNames[0]];
         const data = out.data;
-        const dims = out.dims; // [1, 4+numClasses, 8400]
+        const dims = out.dims;
+        const candidates = [];
+
+        // RT-DETR ONNX layout: [1, 300, 4 + numClasses] (normalized cx, cy, bw, bh; NMS-free)
+        if (dims.length === 3 && dims[2] < dims[1]) {
+            const numQueries = dims[1];
+            const stride = dims[2];
+            const numClasses = stride - 4;
+            for (let i = 0; i < numQueries; i++) {
+                const base = i * stride;
+                let bestCls = 0;
+                let bestScore = 0;
+                for (let c = 0; c < numClasses; c++) {
+                    const score = data[base + 4 + c];
+                    if (score > bestScore) {
+                        bestScore = score;
+                        bestCls = c;
+                    }
+                }
+                if (bestScore < confThresh) continue;
+                const cx = data[base];
+                const cy = data[base + 1];
+                const bw = data[base + 2];
+                const bh = data[base + 3];
+                if (cx < roiLeft || cx > roiRight) continue;
+                const roiSpan = Math.max(0.2, roiRight - roiLeft);
+                const sizeMm = Math.round((Math.max(bw, bh) / roiSpan) * beltWidthMm);
+                if (sizeMm < minSizeMm) continue;
+                candidates.push({
+                    x1: Math.max(0, cx - bw / 2),
+                    y1: Math.max(0, cy - bh / 2),
+                    x2: Math.min(1, cx + bw / 2),
+                    y2: Math.min(1, cy + bh / 2),
+                    cx,
+                    cy,
+                    score: bestScore,
+                    clsId: bestCls,
+                    type: CLASS_NAMES[bestCls] || 'foreign_object',
+                    size_mm: sizeMm
+                });
+            }
+            return candidates.map(k => ({
+                norm_bbox: [Number(k.x1.toFixed(3)), Number(k.y1.toFixed(3)), Number(k.x2.toFixed(3)), Number(k.y2.toFixed(3))],
+                confidence: Number(k.score.toFixed(3)),
+                type: k.type,
+                class: k.type.toUpperCase().replace('_', ' '),
+                size_mm: k.size_mm,
+                location: k.cx < 0.35 ? 'Left Edge' : (k.cx > 0.65 ? 'Right Shoulder' : 'Center Belt')
+            }));
+        }
+
+        // Legacy YOLO ONNX layout: [1, 4 + numClasses, 8400]
         const numBoxes = dims[2];
         const numClasses = dims[1] - 4;
 
-        const candidates = [];
         for (let i = 0; i < numBoxes; i++) {
             let bestCls = 0;
             let bestScore = 0;

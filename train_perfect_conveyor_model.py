@@ -176,36 +176,35 @@ names:
     return yaml_path
 
 def train_model(yaml_path):
-    print("\n[AI Trainer] Launching YOLOv8 transfer learning...")
-    from ultralytics import YOLO
+    print("\n[AI Trainer] Launching RT-DETR transfer learning...")
+    from ultralytics import RTDETR
 
-    model = YOLO("yolov8n.pt")
+    model = RTDETR("rtdetr-l.pt")
     
     model.train(
         data=yaml_path,
         epochs=35,
         imgsz=640,
-        batch=16,
+        batch=8,
         workers=0,
-        mosaic=1.0,
         patience=12,
         verbose=True
     )
     
-    print("\n[AI Trainer] Evaluating model on validation split...")
+    print("\n[AI Trainer] Evaluating RT-DETR model on validation split...")
     model.val()
     
     best_weight_source = os.path.join(model.trainer.save_dir, "weights", "best.pt")
     if os.path.exists(best_weight_source):
         os.makedirs(OUTPUT_WEIGHTS_DIR, exist_ok=True)
-        target_best = os.path.join(OUTPUT_WEIGHTS_DIR, "best.pt")
+        target_best = os.path.join(OUTPUT_WEIGHTS_DIR, "rtdetr_best.pt")
         if os.path.exists(target_best):
-            backup_dest = os.path.join(OUTPUT_WEIGHTS_DIR, "best_backup_old.pt")
+            backup_dest = os.path.join(OUTPUT_WEIGHTS_DIR, "rtdetr_best_backup.pt")
             shutil.copy2(target_best, backup_dest)
             print(f"[AI Trainer] Backed up original weights to: {backup_dest}")
             
         shutil.copy2(best_weight_source, target_best)
-        print(f"[AI Trainer] High-accuracy weights exported directly to: {target_best}")
+        print(f"[AI Trainer] High-accuracy RT-DETR weights exported to: {target_best}")
     else:
         print("[AI Trainer] Could not locate output best.pt weights.")
 
