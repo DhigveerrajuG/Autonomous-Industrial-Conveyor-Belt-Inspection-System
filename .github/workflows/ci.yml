@@ -30,6 +30,7 @@ jobs:
       - name: Python Syntax & Bytecode Compilation Check
         run: |
           python -m py_compile yolo_sentinel_server.py \
+                                export_onnx_model.py \
                                 train_perfect_conveyor_model.py \
                                 train_from_user_images.py \
                                 verify_annotations.py \
@@ -42,6 +43,9 @@ jobs:
       - name: Verify Web Sentinel Dashboard Structure
         run: |
           python -c "
+          import os
+          for p in ['conveyor-sentinel-dashboard.html', 'assets/css/dashboard.css', 'assets/js/belt-assets.js', 'assets/js/yolo-onnx.js', 'assets/js/dashboard.js', 'manifest.json', 'sw.js']:
+              assert os.path.isfile(p), f'Missing {p}'
           with open('conveyor-sentinel-dashboard.html', 'r', encoding='utf-8') as f:
               html = f.read()
           assert 'Conveyor Sentinel' in html, 'Title missing'

@@ -688,12 +688,7 @@
                         ctx.fillRect(ox + 300 * scale, yTop, 450 * scale, beltHeight);
 
                         // 4. Inspection Defect Scenarios (on Clean Belt)
-                        let hasHole = false, hasCrack = false, hasBreak = false, hasLowThick = false, hasForeignObj = false;
-
-                        // FOREIGN OBJECT DETECTION SCENARIO (580m - 750m)
-                        // Belt is normally 100% clean; extraneous object indicates foreign object alert
                         if (beltMeter >= 580 && beltMeter <= 750) {
-                            hasForeignObj = true;
                             const progress = 1.0 - (((beltMeter - 580) / GANTRY_SPAN_M) % 1.0);
                             const t = progress / (ratio - (ratio - 1.0) * progress);
                             const objY = yTop + t * beltHeight;
@@ -749,7 +744,6 @@
 
                         // Hole defect (350-520m, 2020-2160m)
                         if ((beltMeter >= 350 && beltMeter <= 520) || (beltMeter >= 2020 && beltMeter <= 2160)) {
-                            hasHole = true;
                             const segStart = (beltMeter >= 2020) ? 2020 : 350;
                             const progress = 1.0 - (((beltMeter - segStart) / GANTRY_SPAN_M) % 1.0);
                             const t = progress / (ratio - (ratio - 1.0) * progress);
@@ -794,7 +788,6 @@
 
                         // Crack defect (850-1020m, 2020-2160m)
                         if ((beltMeter >= 850 && beltMeter <= 1020) || (beltMeter >= 2020 && beltMeter <= 2160)) {
-                            hasCrack = true;
                             const segStart = (beltMeter >= 2020) ? 2020 : 850;
                             const progress = 1.0 - (((beltMeter - segStart) / GANTRY_SPAN_M) % 1.0);
                             const t = progress / (ratio - (ratio - 1.0) * progress);
@@ -836,7 +829,6 @@
 
                         // Low thickness wear groove (1350-1550m)
                         if (beltMeter >= 1350 && beltMeter <= 1550) {
-                            hasLowThick = true;
                             ctx.save();
                             ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
                             ctx.beginPath();
@@ -883,7 +875,6 @@
 
                         // Splice break or normal seam (1850-2020m)
                         if (beltMeter >= 1850 && beltMeter <= 2020) {
-                            hasBreak = true;
                             const progress = 1.0 - (((beltMeter - 1850) / GANTRY_SPAN_M) % 1.0);
                             const t = progress / (ratio - (ratio - 1.0) * progress);
                             const breakY = yTop + t * beltHeight;
