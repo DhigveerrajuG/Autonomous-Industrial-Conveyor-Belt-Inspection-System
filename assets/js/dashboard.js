@@ -579,6 +579,213 @@
 
         let offset = 0;
 
+        function drawRealisticForeignObject(ctx, x, y, r, perspectiveY = 0.72) {
+            ctx.save();
+            // Deep contact occlusion shadow on belt
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+            ctx.beginPath();
+            ctx.ellipse(x + r * 0.18, y + r * 0.34, r * 1.28, r * 0.56 * perspectiveY, 0.18, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Irregular faceted tramp-iron / mining ore chunk silhouette
+            const rockOffsets = [1.05, 0.88, 1.12, 0.94, 0.82, 1.08, 0.91, 1.15, 0.86, 0.98];
+            const pts = [];
+            for (let i = 0; i < rockOffsets.length; i++) {
+                const ang = (i / rockOffsets.length) * Math.PI * 2 + 0.25;
+                const rad = r * rockOffsets[i];
+                pts.push([x + Math.cos(ang) * rad, y + Math.sin(ang) * rad * perspectiveY]);
+            }
+
+            const bodyGrad = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
+            bodyGrad.addColorStop(0, '#64748b');
+            bodyGrad.addColorStop(0.45, '#475569');
+            bodyGrad.addColorStop(0.75, '#78350f');
+            bodyGrad.addColorStop(1, '#1e293b');
+
+            ctx.fillStyle = bodyGrad;
+            ctx.beginPath();
+            ctx.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+            ctx.closePath();
+            ctx.fill();
+
+            // Metallic / mineral ridge bevel highlight
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+            ctx.lineWidth = Math.max(1, r * 0.08);
+            ctx.beginPath();
+            ctx.moveTo(pts[1][0], pts[1][1]);
+            ctx.lineTo(x - r * 0.15, y - r * 0.18 * perspectiveY);
+            ctx.lineTo(pts[6][0], pts[6][1]);
+            ctx.stroke();
+
+            // Embedded bolt / rust pit detail
+            ctx.fillStyle = 'rgba(120, 53, 15, 0.65)';
+            ctx.beginPath();
+            ctx.ellipse(x + r * 0.25, y + r * 0.05, r * 0.26, r * 0.18 * perspectiveY, -0.3, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.lineWidth = Math.max(1, r * 0.06);
+            ctx.beginPath();
+            ctx.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawRealisticHole(ctx, x, y, r, perspectiveY = 0.72) {
+            ctx.save();
+            const tearJitter = [1.18, 0.92, 1.24, 0.96, 1.12, 0.88, 1.22, 0.94, 1.15, 0.9, 1.2, 0.98];
+
+            // 1. Delaminated outer rubber flap / abrasion ring
+            ctx.fillStyle = '#27303f';
+            ctx.beginPath();
+            for (let i = 0; i < tearJitter.length; i++) {
+                const a = (i / tearJitter.length) * Math.PI * 2;
+                const rx = x + Math.cos(a) * r * 1.32 * tearJitter[i];
+                const ry = y + Math.sin(a) * r * 1.22 * tearJitter[i] * perspectiveY;
+                if (i === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            // 2. Exposed carcass ply & steel-cord rim
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+            ctx.lineWidth = Math.max(1.2, r * 0.1);
+            ctx.stroke();
+
+            // 3. Frayed steel cord strands protruding into the tear
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = Math.max(1, r * 0.07);
+            for (let i = 0; i < 12; i++) {
+                const a = (i / 12) * Math.PI * 2 + 0.15;
+                const outer = r * (1.08 + (i % 3) * 0.08);
+                const inner = r * (0.58 + (i % 2) * 0.14);
+                ctx.beginPath();
+                ctx.moveTo(x + Math.cos(a) * outer, y + Math.sin(a) * outer * perspectiveY);
+                ctx.lineTo(x + Math.cos(a + 0.12) * inner, y + Math.sin(a + 0.12) * inner * perspectiveY);
+                ctx.stroke();
+            }
+
+            // 4. Deep through-belt void (dark under-belt cavity)
+            const voidGrad = ctx.createRadialGradient(x, y, r * 0.15, x, y, r);
+            voidGrad.addColorStop(0, '#020408');
+            voidGrad.addColorStop(0.75, '#070b12');
+            voidGrad.addColorStop(1, '#111827');
+            ctx.fillStyle = voidGrad;
+            ctx.beginPath();
+            for (let i = 0; i < tearJitter.length; i++) {
+                const a = (i / tearJitter.length) * Math.PI * 2;
+                const rx = x + Math.cos(a) * r * 0.92 * tearJitter[i];
+                const ry = y + Math.sin(a) * r * 0.86 * tearJitter[i] * perspectiveY;
+                if (i === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawRealisticCrack(ctx, x, y, len, scale = 1) {
+            ctx.save();
+            // Subtle worn-rubber edge highlight along split lip
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+            ctx.lineWidth = Math.max(2, 4.2 * scale);
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(x - len * 0.6, y - 3 * scale);
+            ctx.lineTo(x - len * 0.2, y + 4 * scale);
+            ctx.lineTo(x + len * 0.15, y - 2 * scale);
+            ctx.lineTo(x + len * 0.55, y + 3 * scale);
+            ctx.stroke();
+
+            // Deep dark jagged rubber fissure
+            ctx.strokeStyle = '#05080f';
+            ctx.lineWidth = Math.max(1.6, 2.8 * scale);
+            ctx.stroke();
+
+            // Secondary branching micro-cracks
+            ctx.lineWidth = Math.max(1, 1.4 * scale);
+            ctx.beginPath();
+            ctx.moveTo(x - len * 0.2, y + 4 * scale);
+            ctx.lineTo(x - len * 0.35, y + 11 * scale);
+            ctx.moveTo(x + len * 0.15, y - 2 * scale);
+            ctx.lineTo(x + len * 0.32, y - 10 * scale);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawRealisticSpliceBreak(ctx, xl, xr, y, scale = 1) {
+            ctx.save();
+            const span = xr - xl;
+            const gapH = Math.max(6, 11 * scale);
+            // Dark physical separation gap between ruptured belt ends
+            ctx.fillStyle = '#04060b';
+            ctx.beginPath();
+            for (let i = 0; i <= 12; i++) {
+                const px = xl + (i / 12) * span;
+                const py = y - gapH * 0.5 + ((i % 2 === 0) ? -2 : 2) * scale;
+                if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            for (let i = 12; i >= 0; i--) {
+                const px = xl + (i / 12) * span;
+                const py = y + gapH * 0.5 + ((i % 2 === 0) ? 2 : -2) * scale;
+                ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            // Exposed snapped steel-cord wires & mechanical splice teeth across the gap
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = Math.max(1, 1.4 * scale);
+            for (let i = 1; i < 16; i++) {
+                const wx = xl + (i / 16) * span;
+                ctx.beginPath();
+                ctx.moveTo(wx, y - gapH * 0.65);
+                ctx.lineTo(wx + ((i % 3) - 1) * 2 * scale, y + gapH * 0.65);
+                ctx.stroke();
+            }
+
+            // Torn rubber edge highlight
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+            ctx.lineWidth = Math.max(1, 1.5 * scale);
+            ctx.beginPath();
+            ctx.moveTo(xl, y - gapH * 0.55); ctx.lineTo(xr, y - gapH * 0.55);
+            ctx.moveTo(xl, y + gapH * 0.55); ctx.lineTo(xr, y + gapH * 0.55);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawRealisticTensionEffect(ctx, mode, x0, x1, yTop, yBot, beltMeterVal) {
+            ctx.save();
+            if (mode === 'high') {
+                // Over-tension: taut longitudinal cord stress lines + pinched edge strain
+                ctx.strokeStyle = 'rgba(248, 113, 113, 0.24)';
+                ctx.lineWidth = 1.5;
+                for (let f = 0.18; f <= 0.82; f += 0.16) {
+                    const lx = x0 + (x1 - x0) * f;
+                    ctx.beginPath();
+                    ctx.moveTo(lx, yTop);
+                    ctx.lineTo(lx, yBot);
+                    ctx.stroke();
+                }
+            } else if (mode === 'low') {
+                // Low/slack tension: visible transverse catenary sag ripples moving with belt
+                ctx.strokeStyle = 'rgba(251, 191, 36, 0.22)';
+                ctx.lineWidth = 3;
+                const phase = (beltMeterVal * 0.4) % 1;
+                for (let i = 0; i < 6; i++) {
+                    const ry = yTop + ((i + phase) / 6) * (yBot - yTop);
+                    ctx.beginPath();
+                    ctx.moveTo(x0, ry);
+                    ctx.quadraticCurveTo((x0 + x1) * 0.5, ry + 10, x1, ry);
+                    ctx.stroke();
+                }
+            }
+            ctx.restore();
+        }
+
         function startSimulation() {
             stopAllFeeds();
             setModelStatus('DEMO · Synthetic', 'warn');
@@ -688,6 +895,12 @@
                         ctx.fillRect(ox + 300 * scale, yTop, 450 * scale, beltHeight);
 
                         // 4. Inspection Defect Scenarios (on Clean Belt)
+                        if (beltMeter >= 2180 && beltMeter <= 2280) {
+                            drawRealisticTensionEffect(ctx, 'high', ox + 349 * scale, ox + 695 * scale, yTop, yBottom, beltMeter);
+                        } else if (beltMeter >= 2290 && beltMeter <= 2390) {
+                            drawRealisticTensionEffect(ctx, 'low', ox + 349 * scale, ox + 695 * scale, yTop, yBottom, beltMeter);
+                        }
+
                         if (beltMeter >= 580 && beltMeter <= 750) {
                             const progress = 1.0 - (((beltMeter - 580) / GANTRY_SPAN_M) % 1.0);
                             const t = progress / (ratio - (ratio - 1.0) * progress);
@@ -695,47 +908,15 @@
                             const xl = ox + (425 + (349 - 425) * t) * scale;
                             const xr = ox + (554 + (695 - 554) * t) * scale;
                             const objX = xl + 0.48 * (xr - xl);
-                            const objR = (12 + 18 * t) * scale;
+                            const objR = (13 + 19 * t) * scale;
 
-                            // Contact shadow on cleaned rubber
-                            ctx.fillStyle = 'rgba(15, 23, 42, 0.65)';
-                            ctx.beginPath();
-                            ctx.ellipse(objX + 4, objY + objR * 0.45, objR * 1.25, objR * 0.48, 0.15, 0, Math.PI * 2);
-                            ctx.fill();
-
-                            // Metallic hexagonal bolt / scrap bracket
-                            const hexPts = [];
-                            for (let a = 0; a < 6; a++) {
-                                const ang = a * Math.PI / 3;
-                                hexPts.push([objX + Math.cos(ang) * objR, objY + Math.sin(ang) * (objR * 0.75)]);
-                            }
-                            ctx.fillStyle = '#475569';
-                            ctx.beginPath();
-                            ctx.moveTo(hexPts[0][0], hexPts[0][1]);
-                            for (let a = 1; a < 6; a++) ctx.lineTo(hexPts[a][0], hexPts[a][1]);
-                            ctx.closePath();
-                            ctx.fill();
-
-                            // Specular steel highlight
-                            ctx.strokeStyle = '#cbd5e1';
-                            ctx.lineWidth = Math.max(1.5, 2 * scale);
-                            ctx.stroke();
-
-                            // Center bolt thread socket
-                            ctx.fillStyle = '#1e293b';
-                            ctx.beginPath();
-                            ctx.arc(objX, objY, objR * 0.38, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.fillStyle = '#f8fafc';
-                            ctx.beginPath();
-                            ctx.arc(objX - 2, objY - 2, objR * 0.2, 0, Math.PI * 2);
-                            ctx.fill();
+                            drawRealisticForeignObject(ctx, objX, objY, objR, 0.72);
 
                             activeFlaws.foreign = {
                                 x: objX,
                                 y: objY,
                                 size: 72,
-                                desc: 'Extraneous Metallic Bolt / Debris (72mm)',
+                                desc: 'Tramp-Iron / Metallic Ore Chunk (72mm)',
                                 location: 'Center Belt (Offset: 480mm)'
                             };
                         } else {
@@ -752,29 +933,9 @@
                             const xl = ox + (425 + (349 - 425) * t) * scale;
                             const xr = ox + (554 + (695 - 554) * t) * scale;
                             const holeX = xl + 0.28 * (xr - xl);
-                            const holeR = (9 + 18 * t) * scale;
+                            const holeR = (10 + 18 * t) * scale;
 
-                            // Distressed rubber border
-                            ctx.fillStyle = '#1e2530';
-                            ctx.beginPath();
-                            ctx.ellipse(holeX, holeY, holeR * 1.25, holeR * 1.05, 0.15, 0, Math.PI * 2);
-                            ctx.fill();
-
-                            // Dark penetration void
-                            ctx.fillStyle = '#05070a';
-                            ctx.beginPath();
-                            ctx.ellipse(holeX, holeY, holeR, holeR * 0.8, 0.1, 0, Math.PI * 2);
-                            ctx.fill();
-
-                            // Exposed steel cord fiber fringes
-                            ctx.strokeStyle = '#cbd5e1';
-                            ctx.lineWidth = Math.max(1, 1.4 * scale);
-                            for (let a = 0; a < Math.PI * 2; a += 0.75) {
-                                ctx.beginPath();
-                                ctx.moveTo(holeX + Math.cos(a) * (holeR * 0.7), holeY + Math.sin(a) * (holeR * 0.6));
-                                ctx.lineTo(holeX + Math.cos(a + 0.25) * (holeR * 1.2), holeY + Math.sin(a + 0.25) * (holeR * 0.95));
-                                ctx.stroke();
-                            }
+                            drawRealisticHole(ctx, holeX, holeY, holeR, 0.72);
 
                             activeFlaws.hole = {
                                 x: holeX,
@@ -796,25 +957,9 @@
                             const xl = ox + (425 + (349 - 425) * t) * scale;
                             const xr = ox + (554 + (695 - 554) * t) * scale;
                             const crackX = xl + 0.72 * (xr - xl);
-                            const crackLen = (14 + 32 * t) * scale;
+                            const crackLen = (16 + 34 * t) * scale;
 
-                            ctx.save();
-                            ctx.strokeStyle = '#090d14';
-                            ctx.lineWidth = Math.max(2, 3.6 * scale);
-                            ctx.beginPath();
-                            ctx.moveTo(crackX - crackLen * 0.5, crackY - 3 * scale);
-                            ctx.lineTo(crackX, crackY + 4 * scale);
-                            ctx.lineTo(crackX + crackLen * 0.55, crackY - 2 * scale);
-                            ctx.stroke();
-
-                            ctx.strokeStyle = '#f59e0b';
-                            ctx.lineWidth = Math.max(1, 1.8 * scale);
-                            ctx.beginPath();
-                            ctx.moveTo(crackX - crackLen * 0.5, crackY - 3 * scale);
-                            ctx.lineTo(crackX, crackY + 4 * scale);
-                            ctx.lineTo(crackX + crackLen * 0.55, crackY - 2 * scale);
-                            ctx.stroke();
-                            ctx.restore();
+                            drawRealisticCrack(ctx, crackX, crackY, crackLen, scale * (0.65 + 0.45 * t));
 
                             activeFlaws.crack = {
                                 x: crackX,
@@ -881,15 +1026,7 @@
                             const xl = ox + (425 + (349 - 425) * t) * scale;
                             const xr = ox + (554 + (695 - 554) * t) * scale;
 
-                            ctx.save();
-                            ctx.strokeStyle = '#ef4444';
-                            ctx.lineWidth = Math.max(4, 7.5 * scale * (0.45 + 0.55 * t));
-                            ctx.setLineDash([12 * scale, 8 * scale]);
-                            ctx.beginPath();
-                            ctx.moveTo(xl + 6 * scale, breakY - 7 * scale);
-                            ctx.lineTo(xr - 6 * scale, breakY + 7 * scale);
-                            ctx.stroke();
-                            ctx.restore();
+                            drawRealisticSpliceBreak(ctx, xl, xr, breakY, scale * (0.55 + 0.55 * t));
 
                             activeFlaws.break = {
                                 x: (xl + xr) / 2,
@@ -970,30 +1107,25 @@
                             ctx.stroke();
                         }
 
+                        if (beltMeter >= 2180 && beltMeter <= 2280) {
+                            drawRealisticTensionEffect(ctx, 'high', 20, w - 20, 0, h, beltMeter);
+                        } else if (beltMeter >= 2290 && beltMeter <= 2390) {
+                            drawRealisticTensionEffect(ctx, 'low', 20, w - 20, 0, h, beltMeter);
+                        }
+
                         // Foreign object in close up mode (580-750m)
                         if (beltMeter >= 580 && beltMeter <= 750) {
                             const frac = 1.0 - (((beltMeter - 580) / CLOSEUP_SPAN_M) % 1.0);
                             const objY = frac * h;
                             const objX = w * 0.5;
 
-                            ctx.fillStyle = 'rgba(15, 23, 42, 0.6)';
-                            ctx.beginPath();
-                            ctx.ellipse(objX + 4, objY + 12, 28, 12, 0, 0, Math.PI * 2);
-                            ctx.fill();
-
-                            ctx.fillStyle = '#475569';
-                            ctx.beginPath();
-                            ctx.rect(objX - 22, objY - 18, 44, 36);
-                            ctx.fill();
-                            ctx.strokeStyle = '#cbd5e1';
-                            ctx.lineWidth = 2;
-                            ctx.stroke();
+                            drawRealisticForeignObject(ctx, objX, objY, 28, 0.88);
 
                             activeFlaws.foreign = {
                                 x: objX,
                                 y: objY,
                                 size: 72,
-                                desc: 'Extraneous Metallic Bolt / Debris (72mm)',
+                                desc: 'Tramp-Iron / Metallic Ore Chunk (72mm)',
                                 location: 'Center Belt (Offset: 480mm)'
                             };
                         } else {
@@ -1007,13 +1139,7 @@
                             const holeY = frac * h;
                             const holeX = w * 0.25;
 
-                            ctx.fillStyle = '#05070a';
-                            ctx.beginPath();
-                            ctx.arc(holeX, holeY, 26, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.strokeStyle = '#ef4444';
-                            ctx.lineWidth = 3;
-                            ctx.stroke();
+                            drawRealisticHole(ctx, holeX, holeY, 28, 0.92);
 
                             activeFlaws.hole = {
                                 x: holeX,
@@ -1031,13 +1157,7 @@
                             const crackY = frac * h;
                             const crackX = w * 0.72;
 
-                            ctx.strokeStyle = '#f59e0b';
-                            ctx.lineWidth = 3.5;
-                            ctx.beginPath();
-                            ctx.moveTo(crackX, crackY);
-                            ctx.lineTo(crackX + 28, crackY - 6);
-                            ctx.lineTo(crackX + 54, crackY + 4);
-                            ctx.stroke();
+                            drawRealisticCrack(ctx, crackX + 25, crackY, 56, 1.35);
 
                             activeFlaws.crack = {
                                 x: crackX + 25,
@@ -1066,15 +1186,7 @@
                         if (beltMeter >= 1850 && beltMeter <= 2020) {
                             const frac = 1.0 - (((beltMeter - 1850) / CLOSEUP_SPAN_M) % 1.0);
                             const breakY = frac * h;
-                            ctx.save();
-                            ctx.strokeStyle = '#ef4444';
-                            ctx.lineWidth = 8;
-                            ctx.setLineDash([14, 10]);
-                            ctx.beginPath();
-                            ctx.moveTo(40, breakY);
-                            ctx.lineTo(w - 40, breakY);
-                            ctx.stroke();
-                            ctx.restore();
+                            drawRealisticSpliceBreak(ctx, 40, w - 40, breakY, 1.35);
 
                             activeFlaws.break = {
                                 x: w * 0.5,
