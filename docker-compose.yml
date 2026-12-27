@@ -1,0 +1,7 @@
+services:
+  conveyor-sentinel:
+    build: .
+    container_name: conveyor-sentinel-ai
+    ports:
+      - "8000:8000"
+    restart: unless-stopped

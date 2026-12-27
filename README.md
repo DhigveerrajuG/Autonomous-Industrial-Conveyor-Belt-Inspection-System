@@ -66,7 +66,17 @@ cd Autonomous-Industrial-Conveyor-Belt-Inspection-System
 ```bash
 pip install -r requirements.txt
 ```
+### 4. (Optional) Run with Docker
 
+If you'd rather skip installing Python, OpenCV, and PyTorch manually, you can run the whole thing in a container:
+
+```bash
+docker compose up --build
+```
+
+Open your browser at: **`http://localhost:8000/`**
+
+> **Note:** Live webcam capture isn't available inside the container on macOS/Windows (Docker doesn't have access to host camera devices). The app automatically falls back to a synthetic conveyor feed. For real webcam access, run natively per the steps above, or on Linux pass `--device=/dev/video0` to Docker.
 ---
 
 ## Quick Start

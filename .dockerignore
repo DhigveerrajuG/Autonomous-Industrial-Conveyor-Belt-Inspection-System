@@ -1,0 +1,12 @@
+.git
+.gitignore
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+runs/
+*.log
+.DS_Store
+.vscode/
+.idea/
