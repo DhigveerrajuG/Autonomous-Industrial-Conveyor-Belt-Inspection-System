@@ -818,10 +818,6 @@
                     offset += beltSpeed * 35 * dt;
 
                     if (streamViewMode === 'gantry') {
-                        // -------------------------------------------------------------
-                        // MODE 1: REAL INDUSTRIAL GANTRY (EMPTY SCENE - NO PEOPLE)
-                        // -------------------------------------------------------------
-                        // Scene dimensions: 960 x 644
                         const bgW = realBeltBgImg.naturalWidth || 960;
                         const bgH = realBeltBgImg.naturalHeight || 644;
                         const scale = Math.max(w / bgW, h / bgH);
@@ -1079,9 +1075,6 @@
                         ctx.restore();
 
                     } else {
-                        // -------------------------------------------------------------
-                        // MODE 2: REAL SURFACE CLOSE-UP (MACRO SCANNER)
-                        // -------------------------------------------------------------
                         const tw = realBeltTileImg.naturalWidth || 200;
                         const th = realBeltTileImg.naturalHeight || 370;
 
