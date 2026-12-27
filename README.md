@@ -1,7 +1,7 @@
 # Conveyor Sentinel AI: Autonomous Industrial Conveyor Belt Inspection System
 
 [![Python Version](https://img.shields.io/badge/python-3.10%20%7C%203.11-blue.svg)](https://www.python.org/)
-[![Framework](https://img.shields.io/badge/YOLOv8-Ultralytics-green.svg)](https://docs.ultralytics.com/)
+[![Framework](https://img.shields.io/badge/RT--DETR-Ultralytics-green.svg)](https://docs.ultralytics.com/models/rtdetr/)
 [![Computer Vision](https://img.shields.io/badge/OpenCV-Computer%20Vision-red.svg)](https://opencv.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -16,14 +16,13 @@ An end-to-end industrial computer vision and deep learning monitoring system for
   - **Cracks & Longitudinal Tears** (Fissure tracing and splice rip warnings)
   - **Foreign Objects** (Debris, rocks, metal scrap, tools)
 - **Hybrid AI Engine**:
-  - **Primary**: Lightweight, high-speed YOLOv8 object detector fine-tuned for industrial belt surfaces.
-  - **Fallback**: Real-time adaptive OpenCV optical contour and luminance analyzer for low-compute or offline scenarios.
+  - **Primary**: Real-time **RT-DETR** (`rtdetr-l.pt` / `weights/rtdetr_best.pt`) transformer object detector (NMS-free) with automatic legacy `.pt` checkpoint fallback.
+  - **Offline / Browser**: In-browser **ONNX** (`onnxruntime-web`) inference via `assets/models/best.onnx`, plus an 8×6 local-grid OpenCV/Canvas optical fallback when no model is loaded.
 - **Real-Time Sentinel Dashboard**:
-  - Live video stream HUD with dynamic defect reticles and bounding boxes.
-  - **5-Point Safety Health Checklist** (Operating Tension, Belt Thickness, Surface Cracks, Splice Breaks, Holes).
-  - Dual HUD gauges (Thickness Scale & Tension Scale).
-  - Diagnostic Snapshot tool (one-click PNG export with timestamped diagnostic overlays).
-  - Continuous simulation mode + Live webcam mode + Live YOLO AI mode.
+  - **Clear Demo vs. Real Camera Modes**: Separated **Demo Simulation** (with physical defect models & fault injection) from **Live Webcam**, **Live RT-DETR Camera** (USB/RTSP), and **Upload Media** (photo/video inspection).
+  - **5-Point Safety Health Checklist** (Operating Tension, Belt Thickness, Surface Cracks, Splice Breaks, Holes) & Dual HUD gauges.
+  - **Control-Room Dark Theme**, **Belt Width (`mm`) Calibration**, **Belt Corridor ROI Mask**, **Click-to-Zoom** defect inspection, and **PWA** installability.
+  - **Unified Defect & Event Log**: Auto-captured defect thumbnails, **Shift History**, and **CSV Export** (`/export.csv` + offline CSV).
 - **Model Training Pipelines**:
   - Built-in synthetic conveyor generator for balanced dataset creation (300 labeled samples).
   - User image pipeline with automated augmentation (flips, contrast, luminance shifts, blur) for rapid transfer learning.
@@ -33,19 +32,19 @@ An end-to-end industrial computer vision and deep learning monitoring system for
 ## System Architecture
 
 ```text
-[ Industrial Belt / Camera Feed ]
+[ Industrial Belt / Camera / RTSP Feed ]
                │
                ▼
-   [ ConveyorDetector (YOLOv8 + OpenCV Fallback) ]
+   [ ConveyorDetector (RT-DETR + OpenCV Fallback) ]
                │
-               ├─────────────────────────┐
-               ▼                         ▼
-   [ Live MJPEG Stream (/stream) ]    [ Real-Time JSON Telemetry (/telemetry) ]
-               │                         │
-               └───────────┬─────────────┘
-                           ▼
-          [ Conveyor Sentinel Web Dashboard ]
-        (5-Point Checklist, HUD, Telemetry & Logs)
+               ├──────────────────────────┬──────────────────────────┐
+               ▼                          ▼                          ▼
+   [ MJPEG Stream (/stream) ]   [ SSE Telemetry (/events) ]   [ History & CSV (/history, /export.csv) ]
+               │                          │                          │
+               └──────────────────────────┴──────────────────────────┘
+                                          ▼
+                       [ Conveyor Sentinel Web Dashboard ]
+                   (5-Point Checklist, HUD, Dark Theme & PWA)
 ```
 
 ---
@@ -103,7 +102,7 @@ run_webcam_detection.bat
 ## Model Training
 
 ### Option A: Retrain with Synthetic Data
-Generates 300 synthetic damaged belt images with labels, runs 35 epochs of YOLOv8 transfer learning, and exports weights:
+Generates 300 synthetic damaged belt images with labels, runs 35 epochs of RT-DETR transfer learning, and exports weights to `weights/rtdetr_best.pt`:
 ```bat
 train_new_model.bat
 ```
@@ -125,7 +124,13 @@ Or run:
 ```bash
 python train_from_user_images.py
 ```
-The trained weights will automatically export to `weights/best.pt`.
+The trained weights will automatically export to `weights/rtdetr_best.pt`.
+
+### Option C: Export to ONNX for Offline Browser Inference
+```bash
+python export_onnx_model.py
+```
+This exports `weights/rtdetr_best.pt` (or `rtdetr-l.pt`) to `assets/models/best.onnx` for `onnxruntime-web` inference directly in the browser.
 
 ---
 
@@ -134,8 +139,13 @@ The trained weights will automatically export to `weights/best.pt`.
 | Endpoint | Method | Content-Type | Description |
 | :--- | :---: | :--- | :--- |
 | `/` | `GET` | `text/html` | Serves the interactive Sentinel dashboard |
-| `/telemetry` | `GET` | `application/json` | Real-time belt health score, defect list, FPS, and sensor metrics |
-| `/stream` | `GET` | `multipart/x-mixed-replace` | Real-time processed video stream with HUD overlays |
+| `/telemetry` | `GET` | `application/json` | Real-time health score, detections, FPS, and dynamic params (`conf`, `min_mm`, `belt_width_mm`, `roi`, `cam`) |
+| `/events` | `GET` | `text/event-stream` | Server-Sent Events stream pushing real-time telemetry updates |
+| `/stream` | `GET` | `multipart/x-mixed-replace` | Real-time processed MJPEG video stream with HUD overlays |
+| `/analyze` | `POST` | `application/json` | Runs RT-DETR/Optical CV inference on an uploaded base64 image |
+| `/history` | `GET` | `application/json` | Returns persisted defect history entries |
+| `/export.csv` | `GET` | `text/csv` | Downloads the logged defect history as a CSV shift report |
+| `/snapshots/<file>` | `GET` | `image/jpeg` | Serves auto-captured defect thumbnails |
 
 ---
 
@@ -143,31 +153,30 @@ The trained weights will automatically export to `weights/best.pt`.
 
 ```text
 ├── weights/
-│   └── best.pt                     # Pre-trained YOLOv8 defect detection weights
-├── user_images/                    # Custom dataset directory
-│   ├── holes/
-│   ├── foreign_objects/
-│   └── clean/
-├── conveyor-sentinel-dashboard.html # Single-page Sentinel monitoring dashboard
-├── yolo_sentinel_server.py         # Multi-threaded HTTP & MJPEG AI server
-├── train_perfect_conveyor_model.py # Synthetic data generator & YOLO trainer
-├── train_from_user_images.py       # Custom image augmentor & trainer
-├── create_user_labels.py           # Ground-truth label builder
-├── verify_annotations.py           # Annotation visual verification overlay tool
-├── run_live_sentinel_ai.bat        # 1-click launcher for server & dashboard
-├── run_webcam_detection.bat        # 1-click launcher for webcam YOLO detection
-├── train_new_model.bat             # 1-click launcher for synthetic retraining
-├── train_with_my_images.bat        # 1-click launcher for custom training
-├── requirements.txt                # Python package requirements
-├── CONTRIBUTING.md                  # Contributor guidelines
-├── CONTRIBUTORS.md                  # Project contributors & acknowledgements
-├── CODE_OF_CONDUCT.md               # Contributor Covenant v2.1 code of conduct
-├── SECURITY.md                      # Security policy & vulnerability reporting
-├── SUPPORT.md                       # Community support & assistance guide
-├── CITATION.cff                     # Academic & software citation metadata
-├── .all-contributorsrc              # Contributor specification
-├── .gitignore                      # Git ignore rules
-└── LICENSE                         # MIT License
+│   ├── rtdetr_best.pt               # Fine-tuned RT-DETR defect detection weights
+│   └── best.pt                      # Legacy checkpoint fallback
+├── assets/
+│   ├── css/dashboard.css            # Responsive & dark-theme stylesheet
+│   └── js/
+│       ├── belt-assets.js           # Extracted conveyor visual assets
+│       ├── yolo-onnx.js             # In-browser RT-DETR / ONNX inference runner
+│       └── dashboard.js             # Dashboard telemetry, simulation & CV logic
+├── user_images/                     # Custom dataset directory
+├── conveyor-sentinel-dashboard.html # Modular Sentinel monitoring dashboard
+├── yolo_sentinel_server.py          # Multi-threaded HTTP, SSE & MJPEG AI server
+├── export_onnx_model.py             # Exports RT-DETR weights to assets/models/best.onnx
+├── train_perfect_conveyor_model.py  # Synthetic data generator & RT-DETR trainer
+├── train_from_user_images.py        # Custom image augmentor & RT-DETR trainer
+├── create_user_labels.py            # Ground-truth label builder
+├── verify_annotations.py            # Annotation visual verification overlay tool
+├── Dockerfile & docker-compose.yml  # One-command containerized deployment
+├── manifest.json & sw.js            # PWA manifest and Network-First service worker
+├── run_live_sentinel_ai.bat         # 1-click launcher for server & dashboard
+├── run_webcam_detection.bat         # 1-click launcher for webcam RT-DETR detection
+├── train_new_model.bat              # 1-click launcher for synthetic retraining
+├── train_with_my_images.bat         # 1-click launcher for custom training
+├── requirements.txt                 # Python package requirements
+└── LICENSE                          # MIT License
 ```
 
 ---
