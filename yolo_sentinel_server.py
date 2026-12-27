@@ -19,15 +19,21 @@ import cv2
 import numpy as np
 
 try:
-    from ultralytics import YOLO
-    HAS_YOLO = True
+    from ultralytics import RTDETR, YOLO
+    HAS_DETECTOR = True
 except Exception:
-    HAS_YOLO = False
+    RTDETR = None
+    YOLO = None
+    HAS_DETECTOR = False
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_PATH = os.path.join(BASE_DIR, "weights", "best.pt")
-if not os.path.exists(MODEL_PATH):
-    MODEL_PATH = os.path.join(BASE_DIR, "yolov8n.pt")
+MODEL_CANDIDATES = [
+    os.path.join(BASE_DIR, "weights", "rtdetr_best.pt"),
+    os.path.join(BASE_DIR, "rtdetr-l.pt"),
+    os.path.join(BASE_DIR, "weights", "best.pt"),
+    os.path.join(BASE_DIR, "yolov8n.pt"),
+]
+MODEL_PATH = next((p for p in MODEL_CANDIDATES if os.path.exists(p)), os.path.join(BASE_DIR, "rtdetr-l.pt"))
 CONF_THRESHOLD = 0.25
 MIN_DEFECT_SIZE_MM = 5
 MAX_DEFECT_SIZE_MM = 500
@@ -67,16 +73,28 @@ class ConveyorDetector:
         self.model = None
         self.model_loaded = False
         self.model_name = os.path.basename(model_path)
-        if HAS_YOLO and os.path.exists(model_path):
+        self.engine_name = "RT-DETR"
+        if HAS_DETECTOR and (os.path.exists(model_path) or model_path.endswith("rtdetr-l.pt")):
             try:
-                print(f"[AI Engine] Loading YOLO weights from: {model_path}")
-                self.model = YOLO(model_path)
+                print(f"[AI Engine] Loading RT-DETR weights from: {model_path}")
+                self.model = RTDETR(model_path)
                 self.model_loaded = True
-                print(f"[AI Engine] Model loaded successfully! Classes: {self.model.names}")
+                self.engine_name = "RT-DETR"
+                print(f"[AI Engine] RT-DETR loaded successfully! Classes: {self.model.names}")
             except Exception as e:
-                print(f"[AI Engine] Warning: Could not load YOLO model: {e}")
+                if YOLO is not None and os.path.exists(model_path):
+                    try:
+                        print(f"[AI Engine] Falling back to legacy checkpoint loader for {model_path}")
+                        self.model = YOLO(model_path)
+                        self.model_loaded = True
+                        self.engine_name = "YOLO (Legacy)"
+                        print(f"[AI Engine] Legacy model loaded! Classes: {self.model.names}")
+                    except Exception as e2:
+                        print(f"[AI Engine] Warning: Could not load model: {e2}")
+                else:
+                    print(f"[AI Engine] Warning: Could not load RT-DETR model: {e}")
         else:
-            print(f"[AI Engine] Model file not found at {model_path}. Using fallback detector.")
+            print(f"[AI Engine] Model file not found at {model_path}. Using optical fallback detector.")
 
     def detect_optical_holes_and_objects(self, frame):
         h, w = frame.shape[:2]
@@ -280,7 +298,7 @@ class ConveyorDetector:
 
 global_detector = ConveyorDetector()
 
-def record_defects(detections, model_loaded, frame_bgr=None):
+def record_defects(detections, model_loaded, frame_bgr=None, engine_name="RT-DETR"):
     global _last_log_sig, _last_log_time
     if not detections:
         _last_log_sig = ""
@@ -309,7 +327,7 @@ def record_defects(detections, model_loaded, frame_bgr=None):
             "size_mm": d.get("size_mm", 0),
             "location": d.get("location", "Belt Surface"),
             "confidence": d.get("confidence", 0),
-            "engine": "YOLO" if model_loaded else "Optical CV",
+            "engine": engine_name if model_loaded else "Optical CV",
             "thumb_url": thumb_url
         }
         defect_history.appendleft(entry)
@@ -487,7 +505,7 @@ def camera_loop():
                 "min_size_mm": detector.min_size_mm,
                 "timestamp": time.time()
             }
-            record_defects(detections, detector.model_loaded, processed_frame)
+            record_defects(detections, detector.model_loaded, processed_frame, detector.engine_name)
 
         elapsed = time.time() - t_start
         if elapsed < 0.033:
@@ -535,7 +553,7 @@ class SentinelHTTPHandler(BaseHTTPRequestHandler):
                     global_detector.roi_left = max(0.0, min(0.45, float(body['roi_left'])))
                     global_detector.roi_right = max(0.55, min(1.0, float(body['roi_right'])))
                 processed, detections, has_hole, has_foreign, has_crack = global_detector.process_frame(frame)
-                record_defects(detections, global_detector.model_loaded, processed)
+                record_defects(detections, global_detector.model_loaded, processed, global_detector.engine_name)
                 model_loaded = global_detector.model_loaded
                 model_name = global_detector.model_name if model_loaded else "Optical CV Fallback"
 

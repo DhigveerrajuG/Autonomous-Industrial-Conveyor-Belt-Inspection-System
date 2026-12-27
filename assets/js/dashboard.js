@@ -1939,7 +1939,7 @@
             if ($('fpsBadge') && data.fps !== undefined) $('fpsBadge').textContent = `${data.fps} FPS`;
             if (data.model_loaded !== undefined) {
                 setModelStatus(
-                    data.model_loaded ? `YOLO: ${data.model_name || 'best.pt'}` : 'Optical CV Fallback',
+                    data.model_loaded ? `RT-DETR: ${data.model_name || 'rtdetr-l.pt'}` : 'Optical CV Fallback',
                     data.model_loaded ? 'ok' : 'warn'
                 );
             }
@@ -2024,7 +2024,7 @@
                     $('cameraToggleBtn').textContent = 'Pause AI';
                     $('cameraToggleBtn').classList.remove('primary');
                     applyTelemetryPayload(data);
-                    toast('Connected to YOLOv8 AI Model engine!');
+                    toast('Connected to RT-DETR AI Model engine!');
 
                     if (window.EventSource) {
                         yoloEventSource = new EventSource(`${API_BASE}/events`);
@@ -2046,7 +2046,7 @@
                     img.style.display = 'none';
                     emptyNotice.classList.remove('hidden');
                     setModelStatus('Server Offline', 'offline');
-                    toast('Could not reach YOLO AI server. Run run_live_sentinel_ai.bat');
+                    toast('Could not reach RT-DETR AI server. Run run_live_sentinel_ai.bat');
                 });
         }
 
